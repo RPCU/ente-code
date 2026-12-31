@@ -102,13 +102,13 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request) {
 
 // Hand-offs to Ente's web app (?next=): after the sign-in, the browser goes
 // back to one of these fixed pages, never to an address from the request.
-//   - signup: /signup#rpcu-email=<the verified email>, which the web app
-//     fills in and locks (atlas, ente/web/code-link.js);
+//   - login, signup: /login or /signup #rpcu-email=<the verified email>,
+//     which the web app fills in and locks (atlas, ente/web/rpcu.js);
 //   - verify: /verify#rpcu-code=<the newest photos code>, which it types in.
 //
 // The fragment never reaches a server (and Referrer-Policy is no-referrer);
 // the web app removes it at once.
-var handoffs = map[string]string{"signup": "/signup", "verify": "/verify"}
+var handoffs = map[string]string{"login": "/login", "signup": "/signup", "verify": "/verify"}
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	next := r.URL.Query().Get("next")
@@ -140,7 +140,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	email := codes.Normalize(id.Email)
 	path, handoff := handoffs[id.Next]
-	if handoff && id.Next == "signup" {
+	if handoff && id.Next != "verify" {
 		s.log.Info("handed to ente", "sub", id.Subject, "next", id.Next)
 		s.handoff(w, r, path, "rpcu-email", email)
 		return

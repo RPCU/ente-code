@@ -196,12 +196,24 @@ func TestVerifyHandoffWithoutCodeShowsThePage(t *testing.T) {
 }
 
 func TestHandoffNeverForUnverifiedEmails(t *testing.T) {
-	for _, next := range []string{"signup", "verify"} {
+	for _, next := range []string{"login", "signup", "verify"} {
 		store := &fakeStore{}
 		h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "x@example.org", Next: next}, err: auth.ErrNotVerified}, store)
 		rec := get(h, "/callback?state=s&code=c")
 		if rec.Code != http.StatusForbidden || rec.Header().Get("Location") != "" || len(store.asked) != 0 {
 			t.Fatalf("%s: status %d Location %q", next, rec.Code, rec.Header().Get("Location"))
 		}
+	}
+}
+
+func TestLoginHandoffSendsTheVerifiedEmailOnly(t *testing.T) {
+	store := &fakeStore{}
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "Someone@Example.org", Next: "login"}}, store)
+	rec := get(h, "/callback?state=s&code=c")
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "https://photos.example/login#rpcu-email=someone%40example.org" {
+		t.Fatalf("status %d Location %q", rec.Code, loc)
+	}
+	if len(store.asked) != 0 {
+		t.Fatal("the login hand-off must not read codes")
 	}
 }
