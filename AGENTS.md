@@ -20,8 +20,8 @@ devenv shell -- bash -c 'gofumpt -l . && go vet ./... && go test -race ./...'
   `TestCallbackRejects`: add one with any new check, never remove one.
 - Codes only ever for the signed-in person's own verified email. Never accept
   an email from a query string, a form or a cookie.
-- Hand-offs to Ente's web app (`/login?next=login|signup|verify`): the target is
-  one of three fixed pages of `ENTE_CODE_ENTE_WEB_URL`, chosen from an allowlist
+- Hand-offs to Ente's web app (`/login?next=login|switch|signup|verify`): the target is
+  one of three fixed pages (`switch` adds Zitadel's account picker, `prompt=select_account`) of `ENTE_CODE_ENTE_WEB_URL`, chosen from an allowlist
   and carried in the encrypted login cookie. Never redirect to an address from
   the request. Values go in the URL fragment only. atlas' `ente/web/code-link.js`
   is the other half: change both together.

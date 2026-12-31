@@ -174,8 +174,9 @@ func (a *Auth) json(req *http.Request, out any) error {
 }
 
 // Login sends the browser to the provider. next travels in the encrypted
-// login cookie and comes back in Identity.Next.
-func (a *Auth) Login(w http.ResponseWriter, r *http.Request, next string) error {
+// login cookie and comes back in Identity.Next. selectAccount asks the
+// provider to let the person pick (or add) an account.
+func (a *Auth) Login(w http.ResponseWriter, r *http.Request, next string, selectAccount bool) error {
 	p, err := a.discover(r.Context())
 	if err != nil {
 		return err
@@ -195,6 +196,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, next string) error 
 		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
 		"code_challenge_method": {"S256"},
 		"max_age":               {fmt.Sprint(int(maxAge.Seconds()))},
+	}
+	if selectAccount {
+		q.Set("prompt", "select_account")
 	}
 	http.Redirect(w, r, p.Auth+"?"+q.Encode(), http.StatusFound)
 	return nil

@@ -111,7 +111,7 @@ func start(t *testing.T, a *Auth, p *fakeProvider) (*http.Cookie, url.Values) {
 func startNext(t *testing.T, a *Auth, p *fakeProvider, next string) (*http.Cookie, url.Values) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	if err := a.Login(rec, httptest.NewRequest(http.MethodGet, "/login", nil), next); err != nil {
+	if err := a.Login(rec, httptest.NewRequest(http.MethodGet, "/login", nil), next, next == "switch"); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := url.Parse(rec.Header().Get("Location"))
@@ -288,5 +288,17 @@ func TestNextComesBackFromTheCookie(t *testing.T) {
 	}
 	if id.Next != "verify" {
 		t.Errorf("next %q", id.Next)
+	}
+}
+
+func TestSelectAccountAddsPrompt(t *testing.T) {
+	a, p := setup(t)
+	_, q := startNext(t, a, p, "switch")
+	if q.Get("prompt") != "select_account" {
+		t.Errorf("prompt %q", q.Get("prompt"))
+	}
+	_, q = startNext(t, a, p, "login")
+	if q.Has("prompt") {
+		t.Errorf("prompt %q without asking", q.Get("prompt"))
 	}
 }
