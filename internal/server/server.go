@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/RPCU/ente-code/internal/auth"
@@ -18,7 +19,7 @@ import (
 
 // Authenticator signs people in. *auth.Auth is the real one.
 type Authenticator interface {
-	Login(w http.ResponseWriter, r *http.Request) error
+	Login(w http.ResponseWriter, r *http.Request, next string) error
 	Callback(w http.ResponseWriter, r *http.Request) (auth.Identity, error)
 }
 
@@ -99,8 +100,22 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request) {
 	s.render(w, http.StatusOK, page{Title: "Your Ente code"})
 }
 
+// Hand-offs to Ente's web app (?next=): after the sign-in, the browser goes
+// back to one of these fixed pages, never to an address from the request.
+//   - signup: /signup#rpcu-email=<the verified email>, which the web app
+//     fills in and locks (atlas, ente/web/code-link.js);
+//   - verify: /verify#rpcu-code=<the newest photos code>, which it types in.
+//
+// The fragment never reaches a server (and Referrer-Policy is no-referrer);
+// the web app removes it at once.
+var handoffs = map[string]string{"signup": "/signup", "verify": "/verify"}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if err := s.auth.Login(w, r); err != nil {
+	next := r.URL.Query().Get("next")
+	if _, ok := handoffs[next]; !ok {
+		next = ""
+	}
+	if err := s.auth.Login(w, r, next); err != nil {
 		s.log.Warn("login", "error", err)
 		s.render(w, http.StatusBadGateway, page{Title: "Sign-in unavailable", Problem: "The RPCU sign-in can't be reached right now. Try again in a minute."})
 	}
@@ -123,6 +138,12 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := codes.Normalize(id.Email)
+	path, handoff := handoffs[id.Next]
+	if handoff && id.Next == "signup" {
+		s.log.Info("handed to ente", "sub", id.Subject, "next", id.Next)
+		s.handoff(w, r, path, "rpcu-email", email)
+		return
+	}
 	hash, err := codes.Hash(email, s.cfg.HashKey)
 	if err != nil {
 		s.log.Warn("hash", "error", err)
@@ -138,6 +159,16 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.render(w, http.StatusServiceUnavailable, page{Title: "Ente is unavailable", Email: email, Problem: "Ente's database can't be reached right now. Try again in a minute."})
 		return
 	}
+	if handoff && id.Next == "verify" {
+		// Newest first (codes.Store): the one Ente's web app just asked for.
+		for _, c := range found {
+			if c.App == "photos" {
+				s.log.Info("handed to ente", "sub", id.Subject, "next", id.Next)
+				s.handoff(w, r, path, "rpcu-code", c.Value)
+				return
+			}
+		}
+	}
 	p := page{Title: "Your Ente code", Email: email}
 	for _, c := range found {
 		p.Codes = append(p.Codes, shownCode{Value: c.Value, App: c.App, Minutes: max(1, int(c.Expires.Sub(now).Minutes()))})
@@ -145,4 +176,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	// Only that a page was shown, never the code or the email.
 	s.log.Info("codes shown", "sub", id.Subject, "count", len(p.Codes))
 	s.render(w, http.StatusOK, p)
+}
+
+// handoff sends the browser back to a fixed page of Ente's web app with one
+// value in the fragment.
+func (s *Server) handoff(w http.ResponseWriter, r *http.Request, path, name, value string) {
+	target := s.cfg.EnteWebURL + path + "#" + url.Values{name: {value}}.Encode()
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }

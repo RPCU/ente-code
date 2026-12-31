@@ -12,6 +12,9 @@ import (
 // DefaultIssuer is RPCU's Zitadel.
 const DefaultIssuer = "https://rpcu-gabeck.eu1.zitadel.cloud"
 
+// DefaultEnteWebURL is RPCU's Ente web app.
+const DefaultEnteWebURL = "https://photos.rpcu.io"
+
 // Config is the validated configuration.
 type Config struct {
 	// Port is LISTEN_PORT: Kubernetes sets ENTE_CODE_PORT=tcp://… itself for a
@@ -26,6 +29,9 @@ type Config struct {
 	DatabaseURL string
 	// HashKey is Ente's key.hash, decoded: emails are looked up by their hash.
 	HashKey []byte
+	// EnteWebURL is Ente's web app, e.g. https://photos.rpcu.io: the only
+	// place this page sends people back to (its /signup and /verify).
+	EnteWebURL string
 }
 
 // Load reads the configuration and reports every problem at once. Values are
@@ -44,6 +50,7 @@ func Load(getenv func(string) string) (Config, error) {
 		ClientID:     get("OIDC_CLIENT_ID", ""),
 		ClientSecret: get("OIDC_CLIENT_SECRET", ""),
 		DatabaseURL:  get("DATABASE_URL", ""),
+		EnteWebURL:   strings.TrimRight(get("ENTE_WEB_URL", DefaultEnteWebURL), "/"),
 	}
 	var errs []error
 	for _, r := range []struct{ name, value string }{
@@ -56,7 +63,7 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("ENTE_CODE_%s is required", r.name))
 		}
 	}
-	for _, r := range []struct{ name, value string }{{"PUBLIC_URL", c.PublicURL}, {"OIDC_ISSUER", c.Issuer}} {
+	for _, r := range []struct{ name, value string }{{"PUBLIC_URL", c.PublicURL}, {"OIDC_ISSUER", c.Issuer}, {"ENTE_WEB_URL", c.EnteWebURL}} {
 		if u, err := url.Parse(r.value); r.value != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "") {
 			errs = append(errs, fmt.Errorf("ENTE_CODE_%s must be an https:// address", r.name))
 		}
