@@ -78,15 +78,23 @@ pins it in `clusters/production/ente`.
 
 ## Hand-off to Ente's web app
 
-Ente's web app (atlas, `ente/web/code-link.js`) makes sign-up start here:
+Ente's web app (atlas, `ente/web/script.js`) makes its login and sign-up start here.
+Each trip carries a random token from the web app (`?s=`, 16-64 of `A-Za-z0-9_-`);
+without one, no hand-off (the normal page).
 
-- `/login?next=login` and `?next=signup`: after the sign-in, back to `<web>/login` or
-  `<web>/signup` `#rpcu-email=<verified email>`;
-  the web app fills the email in and locks it.
-- `/login?next=verify`: back to `<web>/verify#rpcu-code=<newest photos code>`, which it
-  types in. No code waiting: the normal page.
+- `/login?next=login|switch|signup&s=<token>`: after the sign-in, back to `<web>/login` or
+  `<web>/signup` `#rpcu-email=<verified email>&rpcu-s=<token>`; the web app fills the email
+  in and locks it. `switch` first shows Zitadel's account picker.
+- `/login?next=verify&s=<token>`: back to
+  `<web>/verify#rpcu-code=<newest photos code>&rpcu-email=<verified email>&rpcu-s=<token>`;
+  the web app types the code in only if the email is the one it is confirming. No code
+  waiting: the normal page.
 
-`next` is checked against these names (`switch` = `login` after Zitadel's account picker) and kept in the encrypted login cookie;
-the address is fixed by configuration. The fragment never reaches a server, and
-`Referrer-Policy: no-referrer` keeps it off other sites. Same rule as the page:
-only the signed-in person's own verified email.
+`next` and the token are checked here, kept in the encrypted login cookie, and the
+address is fixed by configuration. The web app accepts a fragment only with the token of
+a trip it started in the last two minutes, so neither a crafted link nor another site
+racing a popup can plant an email or a code. The fragment never reaches a server and
+`Referrer-Policy: no-referrer` keeps it off other sites; the web app removes it from the
+address at once (the browser's history list may still show it: the code is single use and
+already spent by then). Same rule as the page: only the signed-in person's own verified
+email.

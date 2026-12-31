@@ -143,15 +143,24 @@ func TestOnlyGET(t *testing.T) {
 	}
 }
 
+// tok is a valid trip token (?s=), as the web app makes them.
+const tok = "Zq3-xP9_aB7cD2eF4gH6"
+
 func TestLoginKeepsOnlyKnownHandoffs(t *testing.T) {
 	for query, want := range map[string]string{
-		"":                           "",
-		"?next=signup":               "signup",
-		"?next=verify":               "verify",
-		"?next=https://evil.example": "",
-		"?next=//evil.example":       "",
-		"?next=SIGNUP":               "",
-		"?next=signup&next=evil":     "signup",
+		"":                                    "",
+		"?next=signup&s=" + tok:               "signup:" + tok,
+		"?next=verify&s=" + tok:               "verify:" + tok,
+		"?next=login&s=" + tok:                "login:" + tok,
+		"?next=switch&s=" + tok:               "switch:" + tok,
+		"?next=signup":                        "", // no token, no hand-off
+		"?next=signup&s=short":                "",
+		"?next=signup&s=" + tok + ":x":        "",
+		"?next=signup&s=" + tok + "%2Fx":      "",
+		"?next=https://evil.example&s=" + tok: "",
+		"?next=//evil.example&s=" + tok:       "",
+		"?next=SIGNUP&s=" + tok:               "",
+		"?next=signup&next=evil&s=" + tok:     "signup:" + tok,
 	} {
 		var got string
 		h := newServer(t, fakeAuth{gotNext: &got}, &fakeStore{})
@@ -164,12 +173,12 @@ func TestLoginKeepsOnlyKnownHandoffs(t *testing.T) {
 
 func TestSignupHandoffSendsTheVerifiedEmailOnly(t *testing.T) {
 	store := &fakeStore{}
-	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: " Someone@Example.ORG ", Next: "signup"}}, store)
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: " Someone@Example.ORG ", Next: "signup:" + tok}}, store)
 	rec := get(h, "/callback?state=s&code=c")
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status %d", rec.Code)
 	}
-	if loc := rec.Header().Get("Location"); loc != "https://photos.example/signup#rpcu-email=someone%40example.org" {
+	if loc := rec.Header().Get("Location"); loc != "https://photos.example/signup#rpcu-email=someone%40example.org&rpcu-s="+tok {
 		t.Fatalf("Location %q", loc)
 	}
 	if len(store.asked) != 0 {
@@ -184,15 +193,17 @@ func TestVerifyHandoffSendsTheNewestPhotosCode(t *testing.T) {
 		{Value: "222222", App: "photos", Expires: time.Now().Add(5 * time.Minute)},
 		{Value: "333333", App: "photos", Expires: time.Now().Add(5 * time.Minute)},
 	}}}
-	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: "verify"}}, store)
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: "verify:" + tok}}, store)
 	rec := get(h, "/callback?state=s&code=c")
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "https://photos.example/verify#rpcu-code=222222" {
+	if loc := rec.Header().
+		Get("Location"); rec.Code != http.StatusSeeOther ||
+		loc != "https://photos.example/verify#rpcu-code=222222&rpcu-email=someone%40example.org&rpcu-s="+tok {
 		t.Fatalf("status %d Location %q", rec.Code, loc)
 	}
 }
 
 func TestVerifyHandoffWithoutCodeShowsThePage(t *testing.T) {
-	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: "verify"}}, &fakeStore{})
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: "verify:" + tok}}, &fakeStore{})
 	rec := get(h, "/callback?state=s&code=c")
 	if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || !strings.Contains(rec.Body.String(), "No code is waiting") {
 		t.Fatalf("status %d Location %q", rec.Code, rec.Header().Get("Location"))
@@ -202,7 +213,7 @@ func TestVerifyHandoffWithoutCodeShowsThePage(t *testing.T) {
 func TestHandoffNeverForUnverifiedEmails(t *testing.T) {
 	for _, next := range []string{"login", "switch", "signup", "verify"} {
 		store := &fakeStore{}
-		h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "x@example.org", Next: next}, err: auth.ErrNotVerified}, store)
+		h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "x@example.org", Next: next + ":" + tok}, err: auth.ErrNotVerified}, store)
 		rec := get(h, "/callback?state=s&code=c")
 		if rec.Code != http.StatusForbidden || rec.Header().Get("Location") != "" || len(store.asked) != 0 {
 			t.Fatalf("%s: status %d Location %q", next, rec.Code, rec.Header().Get("Location"))
@@ -212,9 +223,11 @@ func TestHandoffNeverForUnverifiedEmails(t *testing.T) {
 
 func TestLoginHandoffSendsTheVerifiedEmailOnly(t *testing.T) {
 	store := &fakeStore{}
-	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "Someone@Example.org", Next: "login"}}, store)
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "Someone@Example.org", Next: "login:" + tok}}, store)
 	rec := get(h, "/callback?state=s&code=c")
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "https://photos.example/login#rpcu-email=someone%40example.org" {
+	if loc := rec.Header().
+		Get("Location"); rec.Code != http.StatusSeeOther ||
+		loc != "https://photos.example/login#rpcu-email=someone%40example.org&rpcu-s="+tok {
 		t.Fatalf("status %d Location %q", rec.Code, loc)
 	}
 	if len(store.asked) != 0 {
@@ -226,7 +239,7 @@ func TestOnlySwitchAsksToPickAnAccount(t *testing.T) {
 	for _, next := range []string{"", "login", "signup", "verify", "switch"} {
 		var pick bool
 		h := newServer(t, fakeAuth{gotPick: &pick}, &fakeStore{})
-		get(h, "/login?next="+next)
+		get(h, "/login?next="+next+"&s="+tok)
 		if pick != (next == "switch") {
 			t.Errorf("next=%q: select_account %v", next, pick)
 		}
@@ -234,9 +247,21 @@ func TestOnlySwitchAsksToPickAnAccount(t *testing.T) {
 }
 
 func TestSwitchHandoffReturnsToLogin(t *testing.T) {
-	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u2", Email: "other@example.org", Next: "switch"}}, &fakeStore{})
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u2", Email: "other@example.org", Next: "switch:" + tok}}, &fakeStore{})
 	rec := get(h, "/callback?state=s&code=c")
-	if loc := rec.Header().Get("Location"); loc != "https://photos.example/login#rpcu-email=other%40example.org" {
+	if loc := rec.Header().Get("Location"); loc != "https://photos.example/login#rpcu-email=other%40example.org&rpcu-s="+tok {
 		t.Fatalf("Location %q", loc)
+	}
+}
+
+// A cookie from before trip tokens (or a forged "next" without one) never
+// hands off: the normal page.
+func TestHandoffNeedsAToken(t *testing.T) {
+	for _, next := range []string{"signup", "verify", "login", "signup:", "signup:bad"} {
+		h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: next}}, &fakeStore{})
+		rec := get(h, "/callback?state=s&code=c")
+		if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" {
+			t.Errorf("next=%q: status %d Location %q", next, rec.Code, rec.Header().Get("Location"))
+		}
 	}
 }
