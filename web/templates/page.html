@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <meta name="robots" content="noindex">
+    <title>{{.Title}} · RPCU Photos</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="apple-touch-icon" href="/static/app-icon.png">
+    <link rel="stylesheet" href="/static/app.css">
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/"><img src="/static/logo.png" alt="" width="32" height="32"><span>RPCU <b>Photos</b></span></a>
+    </header>
+    <main class="page">
+      <section class="card">
+        <h1>{{.Title}}</h1>
+        {{- if .Problem}}
+        <p class="problem" role="alert">{{.Problem}}</p>
+        <p class="actions"><a class="btn primary" href="/login">Try again</a></p>
+        {{- else if .Email}}
+        <p class="dim">Signed in as <b>{{.Email}}</b></p>
+        {{- if .Codes}}
+        <ul class="codes">
+          {{- range .Codes}}
+          <li><span class="code num">{{.Value}}</span><span class="dim">{{.App}} · expires in {{.Minutes}} min</span></li>
+          {{- end}}
+        </ul>
+        <p>Type the first code in the Ente app. Never give it to anyone: it lets them into your account.</p>
+        {{- else}}
+        <p class="empty">No code is waiting for this address. In the Ente app, enter <b>{{.Email}}</b> and ask for a code, then come back.</p>
+        {{- end}}
+        <p class="actions"><a class="btn primary" href="/login">Check again</a></p>
+        {{- else}}
+        <ol class="steps">
+          <li>In the Ente app or on the Ente website, enter the email address of your RPCU account and continue.</li>
+          <li>Ente says it sent you a code. It sends no email: the code is here.</li>
+          <li>Sign in below with your RPCU account to see it.</li>
+        </ol>
+        <p class="actions"><a class="btn primary" href="/login">Sign in to see my code</a></p>
+        <p class="dim small">You only see codes for your own RPCU email. Your photos stay protected by your Ente password, which nobody else knows.</p>
+        {{- end}}
+      </section>
+    </main>
+  </body>
+</html>
