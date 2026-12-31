@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/RPCU/ente-code/internal/auth"
@@ -103,7 +105,7 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request) {
 // Hand-offs to Ente's web app (?next=): after the sign-in, the browser goes
 // back to one of these fixed pages, never to an address from the request.
 //   - login, signup: /login or /signup #rpcu-email=<the verified email>,
-//     which the web app fills in and locks (atlas, ente/web/rpcu.js);
+//     which the web app fills in and locks (atlas, ente/web/script.js);
 //   - switch: like login, after Zitadel's account picker;
 //   - verify: /verify#rpcu-code=<the newest photos code>, which it types in.
 //
@@ -111,12 +113,24 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request) {
 // the web app removes it at once.
 var handoffs = map[string]string{"login": "/login", "switch": "/login", "signup": "/signup", "verify": "/verify"}
 
+// tripToken is the web app's random token for one trip (?s=), sent back as
+// #rpcu-s= so it only accepts what answers its own trip. A hand-off needs one.
+var tripToken = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+
+// handoffOf splits what Login carried in the cookie ("kind:token").
+func handoffOf(next string) (kind, path, token string, ok bool) {
+	kind, token, _ = strings.Cut(next, ":")
+	path, ok = handoffs[kind]
+	return kind, path, token, ok && tripToken.MatchString(token)
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	next := r.URL.Query().Get("next")
-	if _, ok := handoffs[next]; !ok {
-		next = ""
+	q := r.URL.Query()
+	kind, next := q.Get("next"), ""
+	if _, ok := handoffs[kind]; ok && tripToken.MatchString(q.Get("s")) {
+		next = kind + ":" + q.Get("s")
 	}
-	if err := s.auth.Login(w, r, next, next == "switch"); err != nil {
+	if err := s.auth.Login(w, r, next, next != "" && kind == "switch"); err != nil {
 		s.log.Warn("login", "error", err)
 		s.render(w, http.StatusBadGateway, page{Title: "Sign-in unavailable", Problem: "The RPCU sign-in can't be reached right now. Try again in a minute."})
 	}
@@ -140,10 +154,10 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := codes.Normalize(id.Email)
-	path, handoff := handoffs[id.Next]
-	if handoff && id.Next != "verify" {
-		s.log.Info("handed to ente", "sub", id.Subject, "next", id.Next)
-		s.handoff(w, r, path, "rpcu-email", email)
+	kind, path, token, handoff := handoffOf(id.Next)
+	if handoff && kind != "verify" {
+		s.log.Info("handed to ente", "sub", id.Subject, "next", kind)
+		s.handoff(w, r, path, url.Values{"rpcu-email": {email}, "rpcu-s": {token}})
 		return
 	}
 	hash, err := codes.Hash(email, s.cfg.HashKey)
@@ -165,12 +179,14 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		)
 		return
 	}
-	if handoff && id.Next == "verify" {
+	if handoff && kind == "verify" {
 		// Newest first (codes.Store): the one Ente's web app just asked for.
 		for _, c := range found {
 			if c.App == "photos" {
-				s.log.Info("handed to ente", "sub", id.Subject, "next", id.Next)
-				s.handoff(w, r, path, "rpcu-code", c.Value)
+				s.log.Info("handed to ente", "sub", id.Subject, "next", kind)
+				// The email too: the web app only types the code in when it
+				// is for the address it is confirming (several accounts).
+				s.handoff(w, r, path, url.Values{"rpcu-code": {c.Value}, "rpcu-email": {email}, "rpcu-s": {token}})
 				return
 			}
 		}
@@ -184,9 +200,9 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, p)
 }
 
-// handoff sends the browser back to a fixed page of Ente's web app with one
-// value in the fragment.
-func (s *Server) handoff(w http.ResponseWriter, r *http.Request, path, name, value string) {
-	target := s.cfg.EnteWebURL + path + "#" + url.Values{name: {value}}.Encode()
+// handoff sends the browser back to a fixed page of Ente's web app with the
+// values in the fragment.
+func (s *Server) handoff(w http.ResponseWriter, r *http.Request, path string, values url.Values) {
+	target := s.cfg.EnteWebURL + path + "#" + values.Encode()
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
