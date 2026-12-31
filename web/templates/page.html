@@ -34,13 +34,22 @@
         {{- end}}
         <p class="actions"><a class="btn primary" href="/login">Check again</a></p>
         {{- else}}
+        <p>On <a href="https://photos.rpcu.io">photos.rpcu.io</a> you don't need this page: the code is filled in for you. It is for the phone and desktop apps.</p>
+        <h2>Set up the app (once per device)</h2>
         <ol class="steps">
-          <li>In the Ente app or on the Ente website, enter the email address of your RPCU account and continue.</li>
-          <li>Ente says it sent you a code. It sends no email: the code is here.</li>
+          <li>Open the Ente Photos app, but don't sign in yet.</li>
+          <li>On the welcome screen, tap anywhere 7 times in a row: <b>Developer settings</b> opens.</li>
+          <li>As <b>Server endpoint</b>, enter <code>https://photos-api.rpcu.io</code> and save. The welcome screen now shows <code>photos-api.rpcu.io</code>.</li>
+        </ol>
+        <h2>Get your code</h2>
+        <ol class="steps">
+          <li>In the app, enter the email of your RPCU account and continue.</li>
+          <li>The app says it sent you a code. It sends no email: the code is here.</li>
           <li>Sign in below with your RPCU account to see it.</li>
         </ol>
         <p class="actions"><a class="btn primary" href="/login">Sign in to see my code</a></p>
-        <p class="dim small">You only see codes for your own RPCU email. Your photos stay protected by your Ente password, which nobody else knows.</p>
+        <p class="dim small">Easier: create your account on <a href="https://photos.rpcu.io">photos.rpcu.io</a> first, then just log in on the app with your email and master password. <a href="https://docs.rpcu.io/services/ente-photos#phone-and-desktop-apps">Full guide</a>.</p>
+        <p class="dim small">You only see codes for your own RPCU email. Your photos stay protected by your master password, which nobody else knows.</p>
         {{- end}}
       </section>
     </main>
