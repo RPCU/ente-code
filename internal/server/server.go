@@ -128,7 +128,8 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		// Who, not why: the subject is an opaque ID, never the email.
 		s.log.Warn("refused: email not verified", "sub", id.Subject)
 		s.render(w, http.StatusForbidden, page{
-			Title: "Email not verified", Refused: true,
+			Title:   "Email not verified",
+			Refused: true,
 			Problem: "Your RPCU account's email address is not verified, so no code can be shown for it. Verify it in your RPCU account (or make your GitHub primary email verified), then try again.",
 		})
 		return
@@ -156,7 +157,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	found, err := s.store.Waiting(ctx, hash, now)
 	if err != nil {
 		s.log.Warn("reading codes", "error", err)
-		s.render(w, http.StatusServiceUnavailable, page{Title: "Ente is unavailable", Email: email, Problem: "Ente's database can't be reached right now. Try again in a minute."})
+		s.render(
+			w,
+			http.StatusServiceUnavailable,
+			page{Title: "Ente is unavailable", Email: email, Problem: "Ente's database can't be reached right now. Try again in a minute."},
+		)
 		return
 	}
 	if handoff && id.Next == "verify" {
