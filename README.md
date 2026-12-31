@@ -86,7 +86,7 @@ Ente's web app (atlas, `ente/web/code-link.js`) makes sign-up start here:
 - `/login?next=verify`: back to `<web>/verify#rpcu-code=<newest photos code>`, which it
   types in. No code waiting: the normal page.
 
-`next` is checked against these three names and kept in the encrypted login cookie;
+`next` is checked against these names (`switch` = `login` after Zitadel's account picker) and kept in the encrypted login cookie;
 the address is fixed by configuration. The fragment never reaches a server, and
 `Referrer-Policy: no-referrer` keeps it off other sites. Same rule as the page:
 only the signed-in person's own verified email.

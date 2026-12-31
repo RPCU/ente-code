@@ -20,9 +20,13 @@ type fakeAuth struct {
 	id      auth.Identity
 	err     error
 	gotNext *string
+	gotPick *bool
 }
 
-func (f fakeAuth) Login(w http.ResponseWriter, r *http.Request, next string) error {
+func (f fakeAuth) Login(w http.ResponseWriter, r *http.Request, next string, selectAccount bool) error {
+	if f.gotPick != nil {
+		*f.gotPick = selectAccount
+	}
 	if f.gotNext != nil {
 		*f.gotNext = next
 	}
@@ -196,7 +200,7 @@ func TestVerifyHandoffWithoutCodeShowsThePage(t *testing.T) {
 }
 
 func TestHandoffNeverForUnverifiedEmails(t *testing.T) {
-	for _, next := range []string{"login", "signup", "verify"} {
+	for _, next := range []string{"login", "switch", "signup", "verify"} {
 		store := &fakeStore{}
 		h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "x@example.org", Next: next}, err: auth.ErrNotVerified}, store)
 		rec := get(h, "/callback?state=s&code=c")
@@ -215,5 +219,24 @@ func TestLoginHandoffSendsTheVerifiedEmailOnly(t *testing.T) {
 	}
 	if len(store.asked) != 0 {
 		t.Fatal("the login hand-off must not read codes")
+	}
+}
+
+func TestOnlySwitchAsksToPickAnAccount(t *testing.T) {
+	for _, next := range []string{"", "login", "signup", "verify", "switch"} {
+		var pick bool
+		h := newServer(t, fakeAuth{gotPick: &pick}, &fakeStore{})
+		get(h, "/login?next="+next)
+		if pick != (next == "switch") {
+			t.Errorf("next=%q: select_account %v", next, pick)
+		}
+	}
+}
+
+func TestSwitchHandoffReturnsToLogin(t *testing.T) {
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u2", Email: "other@example.org", Next: "switch"}}, &fakeStore{})
+	rec := get(h, "/callback?state=s&code=c")
+	if loc := rec.Header().Get("Location"); loc != "https://photos.example/login#rpcu-email=other%40example.org" {
+		t.Fatalf("Location %q", loc)
 	}
 }

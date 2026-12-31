@@ -19,7 +19,7 @@ import (
 
 // Authenticator signs people in. *auth.Auth is the real one.
 type Authenticator interface {
-	Login(w http.ResponseWriter, r *http.Request, next string) error
+	Login(w http.ResponseWriter, r *http.Request, next string, selectAccount bool) error
 	Callback(w http.ResponseWriter, r *http.Request) (auth.Identity, error)
 }
 
@@ -104,18 +104,19 @@ func (s *Server) home(w http.ResponseWriter, _ *http.Request) {
 // back to one of these fixed pages, never to an address from the request.
 //   - login, signup: /login or /signup #rpcu-email=<the verified email>,
 //     which the web app fills in and locks (atlas, ente/web/rpcu.js);
+//   - switch: like login, after Zitadel's account picker;
 //   - verify: /verify#rpcu-code=<the newest photos code>, which it types in.
 //
 // The fragment never reaches a server (and Referrer-Policy is no-referrer);
 // the web app removes it at once.
-var handoffs = map[string]string{"login": "/login", "signup": "/signup", "verify": "/verify"}
+var handoffs = map[string]string{"login": "/login", "switch": "/login", "signup": "/signup", "verify": "/verify"}
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	next := r.URL.Query().Get("next")
 	if _, ok := handoffs[next]; !ok {
 		next = ""
 	}
-	if err := s.auth.Login(w, r, next); err != nil {
+	if err := s.auth.Login(w, r, next, next == "switch"); err != nil {
 		s.log.Warn("login", "error", err)
 		s.render(w, http.StatusBadGateway, page{Title: "Sign-in unavailable", Problem: "The RPCU sign-in can't be reached right now. Try again in a minute."})
 	}
