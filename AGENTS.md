@@ -23,7 +23,7 @@ devenv shell -- bash -c 'gofumpt -l . && go vet ./... && go test -race ./...'
 - Hand-offs to Ente's web app (`/login?next=login|switch|signup|verify`): the target is
   one of three fixed pages (`switch` adds Zitadel's account picker, `prompt=select_account`) of `ENTE_CODE_ENTE_WEB_URL`, chosen from an allowlist
   and carried in the encrypted login cookie. Never redirect to an address from
-  the request. Values go in the URL fragment only. atlas' `ente/web/code-link.js`
+  the request. Values go in the URL fragment only. atlas' `ente/web/script.js`
   is the other half: change both together.
 - Never log or put in an error: codes, emails, tokens, the client secret,
   the hash key, the database URL. Log the Zitadel `sub` instead.
