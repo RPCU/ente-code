@@ -105,8 +105,13 @@ func (p *fakeProvider) sign(t *testing.T, c map[string]any) string {
 // start runs Login and returns the browser's cookie and the authorize query.
 func start(t *testing.T, a *Auth, p *fakeProvider) (*http.Cookie, url.Values) {
 	t.Helper()
+	return startNext(t, a, p, "")
+}
+
+func startNext(t *testing.T, a *Auth, p *fakeProvider, next string) (*http.Cookie, url.Values) {
+	t.Helper()
 	rec := httptest.NewRecorder()
-	if err := a.Login(rec, httptest.NewRequest(http.MethodGet, "/login", nil)); err != nil {
+	if err := a.Login(rec, httptest.NewRequest(http.MethodGet, "/login", nil), next); err != nil {
 		t.Fatal(err)
 	}
 	loc, err := url.Parse(rec.Header().Get("Location"))
@@ -266,5 +271,22 @@ func TestTamperedCookieRejected(t *testing.T) {
 	cookie.Value = base64.RawURLEncoding.EncodeToString(b)
 	if _, err := finish(a, cookie, q.Get("state")); err == nil {
 		t.Fatal("a tampered cookie was accepted")
+	}
+}
+
+// The hand-off target rides in the encrypted cookie, not in anything the
+// provider or the browser could change.
+func TestNextComesBackFromTheCookie(t *testing.T) {
+	a, p := setup(t)
+	cookie, q := startNext(t, a, p, "verify")
+	if strings.Contains(q.Encode(), "verify") {
+		t.Error("next leaked into the authorize request")
+	}
+	id, err := finish(a, cookie, q.Get("state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.Next != "verify" {
+		t.Errorf("next %q", id.Next)
 	}
 }

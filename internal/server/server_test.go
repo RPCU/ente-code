@@ -17,11 +17,15 @@ import (
 )
 
 type fakeAuth struct {
-	id  auth.Identity
-	err error
+	id      auth.Identity
+	err     error
+	gotNext *string
 }
 
-func (f fakeAuth) Login(w http.ResponseWriter, r *http.Request) error {
+func (f fakeAuth) Login(w http.ResponseWriter, r *http.Request, next string) error {
+	if f.gotNext != nil {
+		*f.gotNext = next
+	}
 	http.Redirect(w, r, "https://idp.example/authorize", http.StatusFound)
 	return nil
 }
@@ -45,7 +49,7 @@ var key = []byte("0123456789abcdef0123456789abcdef")
 
 func newServer(t *testing.T, a Authenticator, s codes.Store) http.Handler {
 	t.Helper()
-	srv, err := New(config.Config{HashKey: key}, slog.New(slog.NewTextHandler(io.Discard, nil)), a, s)
+	srv, err := New(config.Config{HashKey: key, EnteWebURL: "https://photos.example"}, slog.New(slog.NewTextHandler(io.Discard, nil)), a, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,5 +136,72 @@ func TestOnlyGET(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/callback", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST /callback: %d", rec.Code)
+	}
+}
+
+func TestLoginKeepsOnlyKnownHandoffs(t *testing.T) {
+	for query, want := range map[string]string{
+		"":                           "",
+		"?next=signup":               "signup",
+		"?next=verify":               "verify",
+		"?next=https://evil.example": "",
+		"?next=//evil.example":       "",
+		"?next=SIGNUP":               "",
+		"?next=signup&next=evil":     "signup",
+	} {
+		var got string
+		h := newServer(t, fakeAuth{gotNext: &got}, &fakeStore{})
+		get(h, "/login"+query)
+		if got != want {
+			t.Errorf("/login%s: next %q, want %q", query, got, want)
+		}
+	}
+}
+
+func TestSignupHandoffSendsTheVerifiedEmailOnly(t *testing.T) {
+	store := &fakeStore{}
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: " Someone@Example.ORG ", Next: "signup"}}, store)
+	rec := get(h, "/callback?state=s&code=c")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "https://photos.example/signup#rpcu-email=someone%40example.org" {
+		t.Fatalf("Location %q", loc)
+	}
+	if len(store.asked) != 0 {
+		t.Fatal("the signup hand-off must not read codes")
+	}
+}
+
+func TestVerifyHandoffSendsTheNewestPhotosCode(t *testing.T) {
+	hash, _ := codes.Hash("someone@example.org", key)
+	store := &fakeStore{byHash: map[string][]codes.Code{hash: {
+		{Value: "111111", App: "auth", Expires: time.Now().Add(5 * time.Minute)},
+		{Value: "222222", App: "photos", Expires: time.Now().Add(5 * time.Minute)},
+		{Value: "333333", App: "photos", Expires: time.Now().Add(5 * time.Minute)},
+	}}}
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: "verify"}}, store)
+	rec := get(h, "/callback?state=s&code=c")
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "https://photos.example/verify#rpcu-code=222222" {
+		t.Fatalf("status %d Location %q", rec.Code, loc)
+	}
+}
+
+func TestVerifyHandoffWithoutCodeShowsThePage(t *testing.T) {
+	h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "someone@example.org", Next: "verify"}}, &fakeStore{})
+	rec := get(h, "/callback?state=s&code=c")
+	if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || !strings.Contains(rec.Body.String(), "No code is waiting") {
+		t.Fatalf("status %d Location %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestHandoffNeverForUnverifiedEmails(t *testing.T) {
+	for _, next := range []string{"signup", "verify"} {
+		store := &fakeStore{}
+		h := newServer(t, fakeAuth{id: auth.Identity{Subject: "u1", Email: "x@example.org", Next: next}, err: auth.ErrNotVerified}, store)
+		rec := get(h, "/callback?state=s&code=c")
+		if rec.Code != http.StatusForbidden || rec.Header().Get("Location") != "" || len(store.asked) != 0 {
+			t.Fatalf("%s: status %d Location %q", next, rec.Code, rec.Header().Get("Location"))
+		}
 	}
 }

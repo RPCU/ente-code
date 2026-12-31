@@ -43,6 +43,7 @@ Zitadel subject ID and how many codes were shown.
 | `ENTE_CODE_OIDC_CLIENT_SECRET` | Its secret.                                                                                   |
 | `ENTE_CODE_DATABASE_URL`       | Ente's Postgres, as a role that can only read `otts` (see below).                             |
 | `ENTE_CODE_HASH_KEY`           | museum's `key.hash`, as in its config (standard base64).                                      |
+| `ENTE_CODE_ENTE_WEB_URL`       | Ente's web app (default `https://photos.rpcu.io`): the only place `?next=` sends people back to. |
 
 `GET /healthz` answers 200 without touching the database or Zitadel.
 
@@ -74,3 +75,17 @@ devenv shell -- bash -c 'gofumpt -l . && go vet ./... && go test -race ./...'
 
 Pushing to `main` builds `zot.rpcu.io/public/ente-code:<8-char SHA>`; atlas
 pins it in `clusters/production/ente`.
+
+## Hand-off to Ente's web app
+
+Ente's web app (atlas, `ente/web/code-link.js`) makes sign-up start here:
+
+- `/login?next=signup`: after the sign-in, back to `<web>/signup#rpcu-email=<verified email>`;
+  the web app fills the email in and locks it.
+- `/login?next=verify`: back to `<web>/verify#rpcu-code=<newest photos code>`, which it
+  types in. No code waiting: the normal page.
+
+`next` is checked against these two names and kept in the encrypted login cookie;
+the address is fixed by configuration. The fragment never reaches a server, and
+`Referrer-Policy: no-referrer` keeps it off other sites. Same rule as the page:
+only the signed-in person's own verified email.

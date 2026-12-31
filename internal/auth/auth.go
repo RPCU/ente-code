@@ -43,16 +43,19 @@ const (
 // ErrNotVerified means the provider does not vouch for the email.
 var ErrNotVerified = errors.New("the email is not verified")
 
-// Identity is who signed in.
+// Identity is who signed in, and where they were going (Next, as given to
+// Login: the caller validates it).
 type Identity struct {
 	Subject string
 	Email   string
+	Next    string
 }
 
 type login struct {
 	State    string    `json:"state"`
 	Nonce    string    `json:"nonce"`
 	Verifier string    `json:"verifier"`
+	Next     string    `json:"next,omitempty"`
 	Expires  time.Time `json:"exp"`
 }
 
@@ -170,13 +173,14 @@ func (a *Auth) json(req *http.Request, out any) error {
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 }
 
-// Login sends the browser to the provider.
-func (a *Auth) Login(w http.ResponseWriter, r *http.Request) error {
+// Login sends the browser to the provider. next travels in the encrypted
+// login cookie and comes back in Identity.Next.
+func (a *Auth) Login(w http.ResponseWriter, r *http.Request, next string) error {
 	p, err := a.discover(r.Context())
 	if err != nil {
 		return err
 	}
-	l := login{State: rand.Text(), Nonce: rand.Text(), Verifier: rand.Text() + rand.Text(), Expires: a.now().Add(loginTTL)}
+	l := login{State: rand.Text(), Nonce: rand.Text(), Verifier: rand.Text() + rand.Text(), Next: next, Expires: a.now().Add(loginTTL)}
 	if err := a.setLogin(w, l); err != nil {
 		return err
 	}
@@ -271,7 +275,7 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) (Identity, error
 	if c.Email == "" || c.EmailVerified == nil || !*c.EmailVerified {
 		return Identity{}, ErrNotVerified
 	}
-	return Identity{Subject: c.Subject, Email: c.Email}, nil
+	return Identity{Subject: c.Subject, Email: c.Email, Next: l.Next}, nil
 }
 
 func (a *Auth) userInfo(ctx context.Context, p *provider, token string, c *claims) error {
