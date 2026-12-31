@@ -49,3 +49,6 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.01em; }
   text-decoration: none; color: var(--text); }
 .btn.primary { background: var(--primary); border-color: transparent; color: var(--on-primary); }
 .btn.primary:hover { filter: brightness(1.1); }
+h2 { margin: 8px 0 0; font-size: 16px; font-weight: 650; }
+code { font: 500 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 6px; border-radius: 6px;
+  background: var(--card-2); border: 1px solid var(--line); word-break: break-all; }
