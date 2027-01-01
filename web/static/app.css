@@ -52,3 +52,11 @@ h1 { font-size: 24px; font-weight: 650; letter-spacing: -.01em; }
 h2 { margin: 8px 0 0; font-size: 16px; font-weight: 650; }
 code { font: 500 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 6px; border-radius: 6px;
   background: var(--card-2); border: 1px solid var(--line); word-break: break-all; }
+/* Account tabs shared with the Ente-to-Immich bridge's /apps page (RPCU/ente-immich
+   copies this block): keep both in step. */
+.top { gap: 16px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; margin-left: auto; }
+.tabs a { padding: 6px 12px; border-radius: 999px; color: var(--dim); text-decoration: none; font-size: 14px; font-weight: 550; }
+.tabs a:hover { color: var(--text); background: var(--card-2); }
+.tabs a[aria-current="page"] { color: var(--text); background: var(--card-2); }
+@media (max-width: 480px) { .brand span { display: none; } }
