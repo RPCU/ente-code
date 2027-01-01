@@ -5,14 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark light">
     <meta name="robots" content="noindex">
-    <title>{{.Title}} · RPCU Photos</title>
+    <title>{{.Title}} · RPCU Photos account</title>
     <link rel="icon" href="/static/favicon.png">
     <link rel="apple-touch-icon" href="/static/app-icon.png">
     <link rel="stylesheet" href="/static/app.css">
   </head>
   <body>
     <header class="top">
-      <a class="brand" href="/"><img src="/static/logo.png" alt="" width="32" height="32"><span>RPCU <b>Photos</b></span></a>
+      <a class="brand" href="https://photos.rpcu.io"><img src="/static/logo.png" alt="" width="32" height="32"><span>RPCU <b>Photos</b></span></a>
+      <nav class="tabs" aria-label="RPCU Photos account">
+        <a href="/" aria-current="page">Sign-in codes</a>
+        <a href="/apps">Other apps</a>
+      </nav>
     </header>
     <main class="page">
       <section class="card">
@@ -49,6 +53,7 @@
         </ol>
         <p class="actions"><a class="btn primary" href="/login">Sign in to see my code</a></p>
         <p class="dim small">Easier: create your account on <a href="https://photos.rpcu.io">photos.rpcu.io</a> first, then just log in on the app with your email and master password. <a href="https://docs.rpcu.io/services/ente-photos#phone-and-desktop-apps">Full guide</a>.</p>
+        <p class="dim small">Want your photos in Dawarich, TREK or another app that works with Immich? See <a href="/apps">Other apps</a>.</p>
         <p class="dim small">You only see codes for your own RPCU email. Your photos stay protected by your master password, which nobody else knows.</p>
         {{- end}}
       </section>
